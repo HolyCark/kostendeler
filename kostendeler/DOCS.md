@@ -54,8 +54,8 @@ Kies bij een nieuwe uitgave onder **Herhalen** voor *Elke maand*. De uitgave wor
 
 Ga in de app naar **Instellingen → Meldingen** en kies je telefoon (die verschijnt zodra je bent ingelogd in de Home Assistant Companion-app). Daarna kun je per soort melding kiezen:
 
-- **Maandrapport op de 1e**: om 9:00 een overzicht van de vorige maand: totaal, jouw deel, de grootste kostenpost en het openstaande saldo.
-- **Taken van vandaag**: elke dag op het tijdstip dat je kiest (standaard 8:00) een lijstje met taken voor jou of voor iedereen die vandaag of eerder aan de beurt zijn. Staat er niets op de lijst, dan krijg je ook geen melding.
+- **Maandrapport op de 1e**: om 9:00 lokale tijd een overzicht van de vorige maand: totaal, jouw deel, de grootste kostenpost en het openstaande saldo.
+- **Taken van vandaag**: elke dag op het tijdstip dat je kiest (standaard 8:00 lokale tijd) een lijstje met taken voor jou of voor iedereen die vandaag of eerder aan de beurt zijn. Staat er niets op de lijst, dan krijg je ook geen melding.
 - **Nieuwe taak voor jou**: zodra je huisgenoot een taak aan jou geeft. Taken die je aan jezelf of aan iedereen geeft, sturen geen melding.
 
 Met **Test rapport** en **Test taken** kun je het meteen proberen. Je huisgenoot stelt dit in op zijn of haar eigen account.
