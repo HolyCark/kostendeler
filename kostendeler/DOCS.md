@@ -31,7 +31,7 @@ Tip: wil je huisgenoot verder weinig van Home Assistant zien? Die kan via **Prof
   - **Uitgave**: maakt van een taak meteen een uitgave en vinkt hem af.
   Vergist bij het afvinken? Tik binnen 6 seconden op **Ongedaan maken**. Met *Mijn* zie je alleen wat voor jou of voor iedereen is.
 - **Boodschappen** (tabblad *Boodschappen*): typ wat er nodig is (eerdere boodschappen worden voorgesteld). Onder **Bijna op?** staan vaste spullen: één tik en het staat op de lijst; via *Bewerken* pas je ze aan. In de winkel vink je af wat je pakt; het gaat naar *In je mandje*. Bij de kassa tik je op **Bedrag invullen**: alles in je mandje wordt één uitgave. De lijst ververst vanzelf, dus je ziet wat je huisgenoot intussen toevoegt.
-- **Weekmenu** (onder *Boodschappen*): tik op een dag en kies een recept en het aantal personen, of vul iets anders in (restjes, uit eten). Met **Boodschappen voor … op de lijst** gaan de ingrediënten van alle geplande dagen in één keer op de lijst; dezelfde ingrediënten uit meerdere recepten worden opgeteld. Dagen die al op de lijst staan krijgen een vinkje. Wat je vandaag eet staat ook in `sensor.kostendeler_eten_vandaag`.
+- **Weekmenu** (onder *Boodschappen*): tik op een dag en kies een recept en het aantal personen, of vul iets anders in (restjes, uit eten). Met **Boodschappen voor … op de lijst** gaan de ingrediënten van alle geplande dagen in één keer op de lijst; dezelfde ingrediënten uit meerdere recepten worden opgeteld. Dagen die al op de lijst staan krijgen een vinkje. Wat je vandaag eet staat ook in `sensor.kostendeler_eten_vandaag`. Zet je bij **Instellingen → Recepten** *Automatisch op de boodschappenlijst* aan, dan gaan de ingrediënten van een recept meteen op de lijst zodra je die dag in het weekmenu zet (per persoon in te stellen, standaard uit).
 - **Recepten** (onder *Boodschappen*): tik op *Nieuw* en plak een link van een receptensite en tik op **Ophalen**, of vul naam, personen en ingrediënten (één per regel) zelf in. Open een recept, kies voor hoeveel personen je kookt (de hoeveelheden rekenen mee) en vink aan wat je moet halen. Wat al op de lijst staat en dingen als zout, peper en olie staan standaard uit. Met **op de lijst zetten** gaat alles in één keer op de boodschappenlijst. Recepten die je vaak gebruikt staan vooraan. Sommige sites (zoals die van grote supermarkten) blokkeren het ophalen; vul de ingrediënten dan zelf in.
 - **Cijfers**: per maand of per jaar het totaal, wie wat betaalde, uitgaven per categorie en een grafiek. In het jaaroverzicht zie je ook het gemiddelde per maand.
 - **Instellingen** (op de telefoon via je avatar op het overzicht): categorieën toevoegen (met een eigen icoon), hernoemen of verbergen.
@@ -67,6 +67,30 @@ De app zet deze sensoren in Home Assistant en houdt ze bij: `sensor.kostendeler_
 Wil je met een **NFC-sticker** iets op de boodschappenlijst zetten of een taak afvinken? Ga naar **Instellingen → Home Assistant → NFC en automatiseringen instellen**. Daar staat kant-en-klare YAML met je eigen adres en sleutel: een `rest_command` voor `configuration.yaml` en voorbeeldautomatiseringen (NFC, en een webhook om van buitenaf recepten toe te voegen). De koppeling werkt alleen vanaf Home Assistant zelf en andere add-ons (zoals Node-RED), en alleen met de sleutel.
 
 **Recepten via de koppeling.** Stuur een `POST` naar `/api/ha/recipes` op hetzelfde adres en met dezelfde sleutel om een recept toe te voegen: `title`, `servings`, `ingredients` (een lijst of tekst met één ingrediënt per regel), eventueel `steps`, `url` en `user`. Geef je alleen een `url` mee, dan haalt Kostendeler het recept zelf op, net als *Ophalen* in de app. Van buiten je netwerk werkt dit via een webhook-automatisering in Home Assistant (voorbeeld staat bij **Instellingen → Home Assistant**). Wie het webhook-adres kent, kan recepten toevoegen: kies een lang, onvoorspelbaar woord en deel het niet.
+
+### Recepten toevoegen via de API (automatisering of agent)
+
+Met dezelfde sleutel kun je ook recepten aanmaken vanaf Home Assistant of een andere add-on (bijvoorbeeld Node-RED) — handig als je een agent vraagt om een recept in te voeren:
+
+```
+POST http://<host-van-de-add-on>:8099/api/ha/recipes
+Authorization: Bearer <sleutel>
+Content-Type: application/json
+
+{
+  "title": "Pasta pesto",
+  "servings": 4,
+  "ingredients": ["400 g pasta", "1 potje pesto", "50 g pijnboompitten"],
+  "steps": "Kook de pasta beetgaar …",
+  "list": true,
+  "day": "2026-11-30",
+  "user": "<jouw user-id>"
+}
+```
+
+- Zonder `id` maakt de call een nieuw recept aan; met `"id"` van een bestaand recept wordt dat recept hergebruikt.
+- `"list": true` zet de ingrediënten (omgerekend naar het aantal personen, zonder zout, peper, olie enzovoort) meteen op de boodschappenlijst.
+- `"day"` zet het recept op die dag in het weekmenu. Staat bij die gebruiker **Automatisch op de boodschappenlijst** aan, dan gaat het boodschappenlijstje automatisch mee; anders alleen met `"list": true`.
 
 ## Donkere modus
 
