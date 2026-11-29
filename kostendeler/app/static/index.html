@@ -1856,6 +1856,10 @@ function renderSettings() {
     <div class="cols"><div class="col"><div class="card"><div class="card-head">${REPEAT_ICON.replace('class="ci rep"', 'class="ci"')}<span class="sp">Vaste kosten</span><button class="linkbtn" data-act="add-rec">+ Nieuwe</button></div>${recs}</div>
     <div class="card"><div class="card-head">${ICON.tag}<span class="sp">Categorieën</span><button class="linkbtn" data-act="add-cat">+ Nieuwe</button></div>${cats}</div></div>
     <div class="col"><div class="card"><div class="card-head">${ICON.bell}<span class="sp">Meldingen</span></div>${notifyBody}</div>
+    <div class="card"><div class="card-head">${BOOK_ICON}<span class="sp">Recepten</span></div>
+      <div class="split-row"><button class="check ${meU.auto_list ? "on" : ""}" data-act="n-autolist" aria-label="Automatisch op de boodschappenlijst">${CHECK_ICON}</button>
+        <span class="who">Automatisch op de boodschappenlijst<span class="two muted" style="display:block;font-size:12px">Ingrediënten van een recept in het weekmenu gaan meteen op de lijst</span></span></div>
+      <div class="hint">Staat dit uit, dan zet je zelf via <b>Boodschappen voor … dagen op de lijst</b> alles in één keer op de lijst.</div></div>
     <div class="card"><div class="card-head">${ICON.people}<span class="sp">Huisgenoten</span></div>${users}
       <div class="hint">${S.ingress
         ? "Iedereen met een Home Assistant-account verschijnt hier zodra die de app één keer opent."
@@ -2238,6 +2242,7 @@ document.getElementById("app").addEventListener("click", async e => {
   else if (act === "n-report") saveMe({ monthly_report: !(user(S.me)?.monthly_report) }, "Opgeslagen");
   else if (act === "n-tasks") saveMe({ task_reminder: !(user(S.me)?.task_reminder) }, user(S.me)?.task_reminder ? "Takenherinnering uit" : "Takenherinnering aan");
   else if (act === "n-assigned") saveMe({ task_assigned: !(user(S.me)?.task_assigned) }, "Opgeslagen");
+  else if (act === "n-autolist") saveMe({ auto_list: !user(S.me)?.auto_list }, user(S.me)?.auto_list ? "Automatisch op de lijst uit" : "Automatisch op de lijst aan");
   else if (act === "n-test") {
     b.disabled = true;
     api("POST", "/notify/test", { kind: b.dataset.kind }).then(() => toast("Testmelding verstuurd")).catch(err => toast(err.message)).finally(() => (b.disabled = false));

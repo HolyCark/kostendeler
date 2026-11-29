@@ -45,7 +45,7 @@ DEFAULT_CATEGORIES = [
 EMOJI_TO_ICON = {"🛒": "cart", "🧽": "sparkle", "🧴": "bottle", "🛋️": "sofa", "🛋": "sofa",
                  "🍕": "utensils", "📦": "box"}
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 DEFAULT_STAPLES = ["Wc-papier", "Afwasmiddel", "Keukenrol", "Melk", "Brood", "Koffie"]
 MONTH_RE = re.compile(r"^\d{4}-\d{2}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -266,6 +266,12 @@ def init_db():
             );
             """
         )
+    if version < 10:
+        db.executescript(
+            """
+            ALTER TABLE users ADD COLUMN auto_list INTEGER NOT NULL DEFAULT 0;
+            """
+        )
     db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     db.commit()
     db.close()
@@ -278,7 +284,7 @@ def user_ids(db):
 def list_users(db):
     return [dict(r) for r in db.execute(
         "SELECT id, name, notify_service, monthly_report, task_reminder, task_reminder_hour, task_assigned, "
-        "iban, iban_name "
+        "iban, iban_name, auto_list "
         "FROM users ORDER BY created_at, name")]
 
 
@@ -731,6 +737,88 @@ def fetch_recipe(url):
     if not recipe:
         raise ApiError(422, "Geen recept gevonden op die pagina. Vul de ingrediënten dan zelf in.")
     return recipe
+
+
+# Ingrediënten omrekenen naar een ander aantal personen (zelfde regels als de app zelf).
+FRACS = {"½": .5, "¼": .25, "¾": .75, "⅓": 1 / 3, "⅔": 2 / 3}
+UNITS_RE = re.compile(r"^(g|gr|gram|kg|kilo|mg|ml|l|liter|dl|cl|el|tl|eetlepels?|theelepels?|stuks?|st|blik(je|jes)?|"
+                      r"zak(je|jes)?|pak(je|jes)?|potje|pot|bos(je)?|teen(tjes?)?|teentjes?|takjes?|plakjes?|snufje|scheutje|"
+                      r"handje|handvol|kopje|cup)\b\.?\s*", re.I)
+PANTRY_RE = re.compile(r"^(zout|peper|zwarte peper|versgemalen (zwarte )?peper|zout en peper|peper en zout|olie|olijfolie|"
+                       r"zonnebloemolie|(lauw )?water|suiker|bloem|boter|roomboter)\b")
+
+
+def parse_qty(line):
+    m = re.match(r"\s*(\d+)\s+(\d+)/(\d+)", line)
+    if m:
+        v, length = int(m[1]) + int(m[2]) / int(m[3]), len(m[0])
+    else:
+        m = re.match(r"\s*(\d+)/(\d+)", line)
+        if m:
+            v, length = int(m[1]) / int(m[2]), len(m[0])
+        else:
+            m = re.match(r"\s*(\d+(?:[.,]\d+)?)\s*([½¼¾⅓⅔])?", line)
+            if m:
+                v = float(m[1].replace(",", ".")) + FRACS.get(m[2] or "", 0.0)
+                length = len(m[0])
+            else:
+                m = re.match(r"\s*([½¼¾⅓⅔])", line)
+                if not m:
+                    return None
+                v, length = FRACS[m[1]], len(m[0])
+    to = None
+    r = re.match(r"\s*-\s*(\d+(?:[.,]\d+)?)", line[length:])
+    if r:
+        to = float(r[1].replace(",", "."))
+        length += len(r[0])
+    return v, to, line[length:]
+
+
+def fmt_qty(v):
+    whole = int(v + 1e-9)
+    part = v - whole
+    if abs(v - round(v)) < 0.05:
+        return str(round(v))
+    for x, ch in ((0.25, "¼"), (0.5, "½"), (0.75, "¾"), (1 / 3, "⅓"), (2 / 3, "⅔")):
+        if abs(part - x) < 0.03 and v < 10:
+            return (str(whole) if whole else "") + ch
+    if v >= 10:
+        return str(round(v))
+    return f"{v:.1f}".replace(".", ",")
+
+
+def scale_line(line, factor):
+    if factor == 1:
+        return line
+    q = parse_qty(line)
+    if not q:
+        return line
+    v, to, rest = q
+    rest = rest.lstrip()
+    out = fmt_qty(v * factor)
+    if to is not None:
+        out += "-" + fmt_qty(to * factor)
+    if rest and not re.match(r"^[,.)]", rest):
+        out += " "
+    return out + rest
+
+
+def ing_name(line):
+    q = parse_qty(line)
+    rest = (q[2] if q else line).strip()
+    rest = UNITS_RE.sub("", rest)
+    return re.sub(r"^(van |de |het )", "", rest, flags=re.I).strip().lower()
+
+
+def recipe_list_items(recipe, servings):
+    """Ingrediënten omgerekend naar het aantal personen; voorraad-spullen (zout, olie, …) eruit."""
+    factor = servings / recipe["servings"] if recipe["servings"] else 1
+    items = []
+    for line in recipe["ingredients"]:
+        scaled = scale_line(line, factor)
+        if not PANTRY_RE.match(ing_name(scaled)):
+            items.append(scaled)
+    return items
 
 
 def add_grocery(db, name, uid):
@@ -1365,6 +1453,49 @@ class Handler(BaseHTTPRequestHandler):
                 item, created = add_grocery(db, body.get("name"), uid)
                 db.commit()
                 payload = {"ok": True, "created": created, "item": item}
+            elif path == "/api/ha/recipes":
+                # Recept toevoegen vanuit een automatisering, webhook of agent (met de sleutel):
+                # optioneel meteen op de boodschappenlijst zetten en/of in het weekmenu plannen.
+                if not body.get("title") and body.get("url"):
+                    body = fetch_recipe(body["url"])  # alleen een link meegegeven: net als Ophalen in de app
+                if isinstance(body.get("servings"), str) and str(body.get("servings")).strip().isdigit():
+                    body["servings"] = int(str(body["servings"]).strip())  # een webhook geeft alles als tekst
+                rid = body.get("id")
+                if not (isinstance(rid, int) and not isinstance(rid, bool) and recipe_row(db, rid)):
+                    data = validate_recipe(body)
+                    cur = db.execute(
+                        "INSERT INTO recipes(title, servings, ingredients, steps, source_url, created_by) "
+                        "VALUES (?, ?, ?, ?, ?, ?)",
+                        (data["title"], data["servings"], data["ingredients"], data["steps"], data["source_url"], uid))
+                    rid = cur.lastrowid
+                recipe = recipe_row(db, rid)
+                menu_servings = body.get("menu_servings")
+                if isinstance(menu_servings, str) and str(menu_servings).strip().isdigit():
+                    menu_servings = int(str(menu_servings).strip())
+                if isinstance(menu_servings, bool) or not isinstance(menu_servings, int) or not 1 <= menu_servings <= 50:
+                    menu_servings = recipe["servings"]
+                day = parse_date(body["day"]) if body.get("day") else None
+                want_list = body.get("list")
+                if isinstance(want_list, str):
+                    want_list = want_list.strip().lower() in ("true", "1", "ja", "yes")
+                if want_list is None and day:
+                    urow = db.execute("SELECT auto_list FROM users WHERE id = ?", (uid,)).fetchone() if uid else None
+                    want_list = bool(urow and urow["auto_list"])
+                added = 0
+                if want_list:
+                    for name in recipe_list_items(recipe, menu_servings if day else recipe["servings"]):
+                        added += add_grocery(db, name, uid)[1]
+                listed = False
+                if day:
+                    listed = bool(want_list)
+                    db.execute("INSERT INTO meal_plan(day, recipe_id, servings, listed) VALUES (?, ?, ?, ?) "
+                               "ON CONFLICT(day) DO UPDATE SET recipe_id = excluded.recipe_id, "
+                               "servings = excluded.servings, listed = excluded.listed",
+                               (day, rid, menu_servings, 1 if listed else 0))
+                    db.execute("UPDATE recipes SET used_count = used_count + 1, last_used = CURRENT_TIMESTAMP "
+                               "WHERE id = ?", (rid,))
+                db.commit()
+                payload = {"ok": True, "recipe": recipe, "added": added, "day": day, "listed": listed}
             elif path == "/api/ha/tasks/complete":
                 generate_recurring(db)
                 row = find_open_task(db, body.get("task"))
@@ -1373,19 +1504,6 @@ class Handler(BaseHTTPRequestHandler):
                 complete_task(db, row, uid or row["assigned_to"], date.today())
                 db.commit()
                 payload = {"ok": True, "task": task_row(db, row["id"])}
-            elif path == "/api/ha/recipes":
-                # Recept toevoegen vanuit een automatisering of van buitenaf (via een webhook in Home Assistant).
-                if not body.get("title") and body.get("url"):
-                    body = fetch_recipe(body["url"])  # alleen een link meegegeven: net als Ophalen in de app
-                if isinstance(body.get("servings"), str) and str(body.get("servings")).strip().isdigit():
-                    body["servings"] = int(str(body["servings"]).strip())  # een webhook geeft alles als tekst
-                data = validate_recipe(body)
-                cur = db.execute("INSERT INTO recipes(title, servings, ingredients, steps, source_url, created_by) "
-                                 "VALUES (?, ?, ?, ?, ?, ?)",
-                                 (data["title"], data["servings"], data["ingredients"], data["steps"],
-                                  data["source_url"], uid))
-                db.commit()
-                payload = {"ok": True, "recipe": recipe_row(db, cur.lastrowid)}
             else:
                 raise ApiError(404, "Niet gevonden")
             self.send_json(200, payload)
@@ -1587,6 +1705,8 @@ class Handler(BaseHTTPRequestHandler):
                 db.execute("UPDATE users SET task_reminder_hour = ? WHERE id = ?", (hour, me))
             if "task_assigned" in body:
                 db.execute("UPDATE users SET task_assigned = ? WHERE id = ?", (1 if body["task_assigned"] else 0, me))
+            if "auto_list" in body:
+                db.execute("UPDATE users SET auto_list = ? WHERE id = ?", (1 if body["auto_list"] else 0, me))
             if {"notify_service", "task_reminder", "task_reminder_hour"} & set(body):
                 sync_reminder_marker(db, me)
             db.commit()
@@ -1941,6 +2061,14 @@ class Handler(BaseHTTPRequestHandler):
                 db.execute("INSERT INTO meal_plan(day, recipe_id, title, servings, listed) VALUES (?, ?, ?, ?, ?) "
                            "ON CONFLICT(day) DO UPDATE SET recipe_id = excluded.recipe_id, title = excluded.title, "
                            "servings = excluded.servings, listed = excluded.listed", (day, rid, title, servings, listed))
+                if rid:
+                    urow = db.execute("SELECT auto_list FROM users WHERE id = ?", (me,)).fetchone()
+                    if urow and urow["auto_list"]:
+                        # Instelling aan: ingrediënten van het recept meteen op de boodschappenlijst.
+                        recipe = recipe_row(db, rid)
+                        for name in recipe_list_items(recipe, servings):
+                            add_grocery(db, name, me)
+                        db.execute("UPDATE meal_plan SET listed = 1 WHERE day = ?", (day,))
                 db.commit()
                 return 200, {"ok": True}
             if method == "DELETE":
