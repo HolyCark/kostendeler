@@ -20,6 +20,7 @@ import sys
 import threading
 import time
 import urllib.request
+import zoneinfo
 from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -798,6 +799,32 @@ def panel_url():
     return _panel_url
 
 
+def apply_timezone():
+    """Neem de tijdzone van Home Assistant over, zodat rapporten en herinneringen op lokale tijd verstuurd worden."""
+    tz = None
+    if SUPERVISOR_TOKEN:
+        try:
+            tz = ha_call("GET", "/core/info").get("time_zone")
+        except Exception:  # noqa: BLE001
+            tz = None
+    if not tz:
+        try:
+            with open("/etc/timezone", encoding="ascii") as f:
+                tz = f.read().strip()
+        except OSError:
+            tz = None
+    if not tz:
+        return
+    try:
+        zoneinfo.ZoneInfo(tz)
+    except Exception:  # noqa: BLE001
+        return
+    os.environ["TZ"] = tz
+    if hasattr(time, "tzset"):
+        time.tzset()
+    print(f"Tijdzone ingesteld op {tz}", flush=True)
+
+
 def notify_services():
     services = []
     for domain in ha_call("GET", "/services") or []:
@@ -1223,11 +1250,18 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
         self.end_headers()
         self.wfile.write(data)
 
     def read_json(self):
-        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            raise ApiError(400, "Ongeldige Content-Length")
+        if length < 0:
+            raise ApiError(400, "Ongeldige Content-Length")
         if length > 64 * 1024:
             raise ApiError(413, "Verzoek te groot")
         raw = self.rfile.read(length) if length else b"{}"
@@ -1958,6 +1992,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
         self.end_headers()
         self.wfile.write(data)
 
@@ -2009,9 +2045,11 @@ def compute_summary(db, period):
 
 
 def main():
+    apply_timezone()
     init_db()
     threading.Thread(target=background_generator, daemon=True).start()
     httpd = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    httpd.daemon_threads = True
     print(f"Kostendeler draait op poort {PORT}, database: {DB_PATH}", flush=True)
     httpd.serve_forever()
 

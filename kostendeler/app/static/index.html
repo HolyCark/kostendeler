@@ -599,13 +599,23 @@ const S = {
   tab: "home", month: thisMonth(), counts: {}, firstPaint: true, animate: true, fresh: null, recurring: [], statsMode: "month", year: new Date().getFullYear(), ysummary: null, notify: undefined,
   balances: {}, suggestions: [], activity: { expenses: [], settlements: [] }, summary: null,
   tasks: { open: [], done: [] }, groceries: { items: [], staples: [], suggestions: [], recipes: [], menu: [] }, menuWeek: 0, taskFilter: store.get("kostendeler-taskfilter") === "mine" ? "mine" : "all", showDone: false,
+  haInfo: undefined,
 };
 
 async function api(method, path, body) {
   const headers = { "Content-Type": "application/json" };
   const local = store.get("kostendeler-user");
   if (local) headers["X-Kostendeler-User"] = local;
-  const res = await fetch(BASE + "api" + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 20000);
+  let res;
+  try {
+    res = await fetch(BASE + "api" + path, { method, headers, body: body ? JSON.stringify(body) : undefined, signal: ac.signal });
+  } catch (e) {
+    throw new Error(e && e.name === "AbortError" ? "De server reageert niet (time-out)" : "Netwerkfout");
+  } finally {
+    clearTimeout(timer);
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || "Fout " + res.status);
   return data;
@@ -1756,10 +1766,14 @@ function renderStats() {
 }
 
 function haCard() {
-  if (S.notify === null || S.notify === undefined) return `<div class="hint" style="margin:0">Laden…</div>`;
-  if (!S.notify.available) return `<div class="hint" style="margin:0">Sensoren en automatiseringen werken alleen als de app als add-on in Home Assistant draait.</div>`;
-  const slugs = S.users.map(u => u.name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "persoon");
-  const sensors = [...slugs.map(sl => "kostendeler_saldo_" + sl), "kostendeler_taken_vandaag", "kostendeler_taken_te_laat", "kostendeler_boodschappen", "kostendeler_eten_vandaag"];
+  if (S.haInfo === undefined) {
+    S.haInfo = null;
+    api("GET", "/ha-info").then(r => { S.haInfo = r; if (S.tab === "settings") render(); })
+      .catch(() => { S.haInfo = { available: false, sensors: [] }; if (S.tab === "settings") render(); });
+  }
+  if (!S.haInfo) return `<div class="hint" style="margin:0">Laden…</div>`;
+  if (!S.haInfo.available) return `<div class="hint" style="margin:0">Sensoren en automatiseringen werken alleen als de app als add-on in Home Assistant draait.</div>`;
+  const sensors = S.haInfo.sensors || [];
   return `<div class="hint" style="margin:0 0 10px">De app zet deze sensoren in Home Assistant, voor je dashboard of automatiseringen (bijvoorbeeld een lamp die kleurt als er een taak te laat is):</div>
     <div class="sensorlist">${sensors.map(x => `<code>sensor.${esc(x)}</code>`).join("")}</div>
     <button class="btn" data-act="ha-setup" style="margin-top:14px">NFC en automatiseringen instellen</button>`;
