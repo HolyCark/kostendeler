@@ -64,7 +64,9 @@ Met **Test rapport** en **Test taken** kun je het meteen proberen. Je huisgenoot
 
 De app zet deze sensoren in Home Assistant en houdt ze bij: `sensor.kostendeler_saldo_<naam>` (per persoon), `sensor.kostendeler_taken_vandaag`, `sensor.kostendeler_taken_te_laat` en `sensor.kostendeler_boodschappen` (met de items als attribuut). Gebruik ze op je dashboard of in automatiseringen, bijvoorbeeld een lamp die oranje kleurt als `taken_te_laat` boven 0 komt. Na een herstart van Home Assistant zijn ze binnen een minuut terug.
 
-Wil je met een **NFC-sticker** iets op de boodschappenlijst zetten of een taak afvinken? Ga naar **Instellingen → Home Assistant → NFC en automatiseringen instellen**. Daar staat kant-en-klare YAML met je eigen adres en sleutel: een `rest_command` voor `configuration.yaml` en twee voorbeeldautomatiseringen. De koppeling werkt alleen vanaf Home Assistant zelf en andere add-ons (zoals Node-RED), en alleen met de sleutel.
+Wil je met een **NFC-sticker** iets op de boodschappenlijst zetten of een taak afvinken? Ga naar **Instellingen → Home Assistant → NFC en automatiseringen instellen**. Daar staat kant-en-klare YAML met je eigen adres en sleutel: een `rest_command` voor `configuration.yaml` en voorbeeldautomatiseringen (NFC, en een webhook om van buitenaf recepten toe te voegen). De koppeling werkt alleen vanaf Home Assistant zelf en andere add-ons (zoals Node-RED), en alleen met de sleutel.
+
+**Recepten via de koppeling.** Stuur een `POST` naar `/api/ha/recipes` op hetzelfde adres en met dezelfde sleutel om een recept toe te voegen: `title`, `servings`, `ingredients` (een lijst of tekst met één ingrediënt per regel), eventueel `steps`, `url` en `user`. Geef je alleen een `url` mee, dan haalt Kostendeler het recept zelf op, net als *Ophalen* in de app. Van buiten je netwerk werkt dit via een webhook-automatisering in Home Assistant (voorbeeld staat bij **Instellingen → Home Assistant**). Wie het webhook-adres kent, kan recepten toevoegen: kies een lang, onvoorspelbaar woord en deel het niet.
 
 ## Donkere modus
 
