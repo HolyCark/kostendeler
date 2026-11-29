@@ -1373,6 +1373,19 @@ class Handler(BaseHTTPRequestHandler):
                 complete_task(db, row, uid or row["assigned_to"], date.today())
                 db.commit()
                 payload = {"ok": True, "task": task_row(db, row["id"])}
+            elif path == "/api/ha/recipes":
+                # Recept toevoegen vanuit een automatisering of van buitenaf (via een webhook in Home Assistant).
+                if not body.get("title") and body.get("url"):
+                    body = fetch_recipe(body["url"])  # alleen een link meegegeven: net als Ophalen in de app
+                if isinstance(body.get("servings"), str) and str(body.get("servings")).strip().isdigit():
+                    body["servings"] = int(str(body["servings"]).strip())  # een webhook geeft alles als tekst
+                data = validate_recipe(body)
+                cur = db.execute("INSERT INTO recipes(title, servings, ingredients, steps, source_url, created_by) "
+                                 "VALUES (?, ?, ?, ?, ?, ?)",
+                                 (data["title"], data["servings"], data["ingredients"], data["steps"],
+                                  data["source_url"], uid))
+                db.commit()
+                payload = {"ok": True, "recipe": recipe_row(db, cur.lastrowid)}
             else:
                 raise ApiError(404, "Niet gevonden")
             self.send_json(200, payload)

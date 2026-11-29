@@ -1637,7 +1637,20 @@ function haSnippets(info) {
       Authorization: "Bearer ${info.key}"
     content_type: "application/json"
     payload: '{"${field}": "{{ ${varname} }}", "user": "{{ gebruiker }}"}'`;
-  const rest = `rest_command:\n${cmd("kostendeler_boodschap", "/api/ha/groceries", "name", "naam")}\n${cmd("kostendeler_taak_klaar", "/api/ha/tasks/complete", "task", "taak")}`;
+  const recipeCmd = `  kostendeler_recept:
+    url: "${base}/api/ha/recipes"
+    method: POST
+    headers:
+      Authorization: "Bearer ${info.key}"
+    content_type: "application/json"
+    payload:
+      title: "{{ titel }}"
+      servings: "{{ personen | int(4) }}"
+      ingredients: "{{ ingredienten }}"
+      steps: "{{ stappen }}"
+      url: "{{ url }}"
+      user: "{{ gebruiker }}"`;
+  const rest = `rest_command:\n${cmd("kostendeler_boodschap", "/api/ha/groceries", "name", "naam")}\n${cmd("kostendeler_taak_klaar", "/api/ha/tasks/complete", "task", "taak")}\n${recipeCmd}`;
   const auto = (alias, action, field, value) => `alias: "${alias}"
 triggers:
   - trigger: event
@@ -1649,8 +1662,26 @@ actions:
     data:
       ${field}: "${value}"
       gebruiker: "{{ trigger.event.context.user_id }}"`;
+  const hook = `alias: "Kostendeler: recept van buitenaf"
+triggers:
+  - trigger: webhook
+    webhook_id: KIES-EEN-LANG-GEHEIM-WOORD
+    allowed_methods:
+      - POST
+      - GET
+actions:
+  - variables:
+      d: "{{ trigger.json if trigger.json is defined else (trigger.query | default({})) }}"
+  - action: rest_command.kostendeler_recept
+    data:
+      titel: "{{ d.title }}"
+      personen: "{{ d.servings }}"
+      ingredienten: "{{ d.ingredients if d.ingredients is string else d.ingredients | default([], true) | join('\\n') }}"
+      stappen: "{{ d.steps }}"
+      url: "{{ d.url }}"
+      gebruiker: "{{ d.user }}"`;
   return { rest, a1: auto("NFC: wc-papier bijna op", "kostendeler_boodschap", "naam", "Wc-papier"),
-    a2: auto("NFC: wc schoongemaakt", "kostendeler_taak_klaar", "taak", "Wc schoonmaken") };
+    a2: auto("NFC: wc schoongemaakt", "kostendeler_taak_klaar", "taak", "Wc schoonmaken"), a3: hook };
 }
 
 function haSheet() {
@@ -1659,10 +1690,11 @@ function haSheet() {
     const box = (id, title, text, hint) => `<div class="field"><div class="toggle-line"><span class="label">${title}</span><button class="linkbtn" data-copy="${id}">Kopiëren</button></div>
       <textarea class="input copybox" id="${id}" readonly rows="${text.split("\n").length}">${esc(text)}</textarea>${hint ? `<div class="hint">${hint}</div>` : ""}</div>`;
     return `<h3>NFC en automatiseringen</h3>
-      <p class="muted" style="margin:0 0 16px">Laat Home Assistant iets op de boodschappenlijst zetten of een taak afvinken, bijvoorbeeld als je je telefoon tegen een NFC-sticker houdt.</p>
+      <p class="muted" style="margin:0 0 16px">Laat Home Assistant iets op de boodschappenlijst zetten, een taak afvinken of een recept toevoegen, bijvoorbeeld als je je telefoon tegen een NFC-sticker houdt.</p>
       ${box("ha-rest", "1 · In configuration.yaml", sn.rest, "Herstart Home Assistant daarna één keer. Bevat je sleutel, deel dit niet.")}
       ${box("ha-a1", "2 · Automatisering: iets op de lijst", sn.a1, "Maak een sticker aan via <b>Instellingen → Tags</b> en zet het tag-ID op de plek van JOUW-TAG-ID. Plak dit als YAML in een nieuwe automatisering.")}
       ${box("ha-a2", "3 · Automatisering: taak afvinken", sn.a2, "De taaknaam moet precies zo heten als in de app. Bij de taak staat daarna wie de sticker scande.")}
+      ${box("ha-a3", "4 · Recept van buitenaf (webhook)", sn.a3, "Met een POST of GET naar /api/webhook/KIES-EEN-LANG-GEHEIM-WOORD voeg je van buitenaf een recept toe (title, servings, ingredients als lijst of met één per regel, steps, url). Houd het woord geheim: wie het kent, kan recepten toevoegen.")}
       <div class="row-actions"><button class="btn danger" id="ha-rotate">Nieuwe sleutel</button></div>
       <div class="hint">Een nieuwe sleutel maakt de oude ongeldig: pas hem dan ook aan in configuration.yaml.</div>`;
   };
