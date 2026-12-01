@@ -1,0 +1,8 @@
+{
+  "domain": "my_integartion",
+  "name": "Vogels uit de omgeving",
+  "version": "1.0.0",
+  "categories": ["diy_makers.web_data_connectors"],
+  "documentation": "https://github.com/HolyCark/kostendeler",
+  "codeowners": ["@HolyCark"]
+}
