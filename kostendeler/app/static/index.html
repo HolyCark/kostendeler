@@ -314,6 +314,14 @@
   .row-actions .btn { flex: 1; }
 
   /* per maand */
+  .mtable { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .mtable th { font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); text-align: right; padding: 0 0 8px; }
+  .mtable th:first-child { text-align: left; }
+  .mtable td { padding: 9px 0; border-top: 1px solid var(--line); text-align: right; }
+  .mtable td:first-child { text-align: left; }
+  .mtable td b { font-weight: 500; }
+  .mtable tr.total td { border-top: 1px solid var(--line); color: var(--muted); }
+  .mtable tr.total td:first-child { color: var(--strong); }
   .person-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
   .person-row:first-of-type { border-top: 0; }
   .person-row .r { color: var(--muted); }
@@ -830,6 +838,20 @@ function expenseEffect(e) {
   return myShare > 0 ? `<div class="effect neg">jouw deel ${fmt(myShare)}</div>` : `<div class="effect muted">niet voor jou</div>`;
 }
 
+function renderMonthTable() {
+  const s = S.summary && S.summary.month === S.month ? S.summary : null;
+  if (!s) return "";
+  const rows = S.users.map(u => {
+    const p = s.per_user[u.id] || { paid: 0, share: 0 };
+    const bal = S.balances[u.id] || 0;
+    const balTxt = bal > 0 ? `<td class="tnum pos">+${fmt(bal)}</td>` : bal < 0 ? `<td class="tnum neg">−${fmt(Math.abs(bal))}</td>` : `<td class="tnum">${fmt(0)}</td>`;
+    return `<tr><td>${esc(nameOf(u.id, true))}</td><td class="tnum">${fmt(p.paid)}</td><td class="tnum">${fmt(p.share)}</td>${balTxt}</tr>`;
+  }).join("");
+  const totals = `<tr class="total"><td>Totaal</td><td class="tnum">${fmt(s.total)}</td><td class="tnum">${fmt(Object.values(s.per_user).reduce((a, p) => a + (p.share || 0), 0))}</td><td></td></tr>`;
+  return `<div class="card"><div class="card-head">${ICON.people}<span class="sp">${esc(cap(monthLabel(S.month).split(" ")[0]))} per persoon</span></div>
+    <table class="mtable"><thead><tr><th>Persoon</th><th>Betaald</th><th>Deel</th><th>Saldo</th></tr></thead><tbody>${rows}${totals}</tbody></table></div>`;
+}
+
 function renderHome() {
   const meName = (user(S.me)?.name || "").split(" ")[0];
   const header = `<header class="hello"><div class="txt">
@@ -870,7 +892,7 @@ function renderHome() {
     }
     if (open) list += `</div>`;
   }
-  return header + `<div class="cols three"><div class="col col-side">${renderHero()}${renderTiles()}</div><div class="col">${monthNav()}${list}</div>${renderRail()}</div>`;
+  return header + `<div class="cols three"><div class="col col-side">${renderHero()}${renderTiles()}${renderMonthTable()}</div><div class="col">${monthNav()}${list}</div>${renderRail()}</div>`;
 }
 
 // ------------------------------------------------------------ taken
