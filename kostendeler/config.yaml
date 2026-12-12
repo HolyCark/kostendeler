@@ -1,5 +1,5 @@
 name: Kostendeler
-version: "1.16.0" 23e680c (Kostendeler 1.16.0: recepten via HA-API en instelling 'automatisch op de boodschappenlijst')
+version: "1.16.0"
 slug: kostendeler
 description: Deel boodschappen en huishoudkosten met je huisgenoten en houd samen taken en de boodschappenlijst bij. Alles blijft op je eigen Home Assistant.
 arch:
